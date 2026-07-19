@@ -1,542 +1,586 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-    <title>Infinite Dodge</title>
-    <style>
-        /* --- CSS Reset & Layout --- */
-        * {
-            box-sizing: border-box;
-            user-select: none;
-            -webkit-user-select: none;
-            margin: 0;
-            padding: 0;
-        }
-        body, html {
-            width: 100%;
-            height: 100%;
-            overflow: hidden;
-            background: #111;
-            font-family: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
-        }
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Infinite Dodge</title>
 
-        /* --- Game Container --- */
-        #game-container {
-            position: relative;
-            width: 100%;
-            height: 100%;
-            max-width: 480px; /* Optimized mobile aspect ratio on desktop */
-            margin: 0 auto;
-            background: #87CEEB;
-            box-shadow: 0 0 20px rgba(0,0,0,0.5);
-        }
-        canvas {
-            width: 100%;
-            height: 100%;
-            display: block;
-        }
+<!-- ======================================================================
+     CSS SECTION
+     All visual styling: sky, grass, road, low-poly shapes, HUD, buttons,
+     glassmorphism panels and animations. No external fonts/images/libs.
+====================================================================== -->
+<style>
+  :root{
+    /* ---- design tokens ---- */
+    --sky-top:#8fd3ff;
+    --sky-bottom:#e7f8ff;
+    --grass-1:#5fb95f;
+    --grass-2:#4a9e4a;
+    --road:#54545c;
+    --road-edge:#3d3d43;
+    --road-line:#f5f5f5;
+    --obstacle-1:#ff6b57;
+    --obstacle-2:#c23a26;
+    --player-body:#3b82f6;
+    --player-body-dark:#25539e;
+    --player-head:#ffd166;
+    --player-head-dark:#e0a83e;
+    --tree-1:#2f7a3d;
+    --tree-2:#1c4f27;
+    --trunk:#7a5230;
+    --rock-1:#a3a3ab;
+    --rock-2:#75757d;
+    --glass-bg:rgba(255,255,255,0.16);
+    --glass-border:rgba(255,255,255,0.35);
+    --accent:#ffce54;
+    --danger:#ff4d4d;
+  }
 
-        /* --- Glassmorphism UI --- */
-        .glass-panel {
-            background: rgba(255, 255, 255, 0.15);
-            backdrop-filter: blur(8px);
-            -webkit-backdrop-filter: blur(8px);
-            border: 1px solid rgba(255, 255, 255, 0.25);
-            border-radius: 16px;
-            color: #fff;
-            text-shadow: 0 2px 4px rgba(0,0,0,0.3);
-            box-shadow: 0 8px 32px 0 rgba(0, 0, 0, 0.2);
-        }
+  *{ box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
 
-        /* Top HUD */
-        #hud {
-            position: absolute;
-            top: 16px;
-            left: 16px;
-            right: 16px;
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
-            padding: 12px 20px;
-            pointer-events: none;
-        }
-        .score-box div {
-            font-size: 12px;
-            text-transform: uppercase;
-            letter-spacing: 1px;
-            opacity: 0.8;
-        }
-        .score-val {
-            font-size: 24px;
-            font-weight: bold;
-        }
-        #pause-btn {
-            pointer-events: auto;
-            width: 40px;
-            height: 40px;
-            border-radius: 50%;
-            border: 1px solid rgba(255, 255, 255, 0.3);
-            background: rgba(255, 255, 255, 0.2);
-            color: white;
-            font-size: 16px;
-            cursor: pointer;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            transition: transform 0.1s;
-        }
-        #pause-btn:active { transform: scale(0.9); }
+  html,body{
+    margin:0; padding:0; width:100%; height:100%;
+    overflow:hidden;
+    font-family:-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif;
+    background:#000;
+    user-select:none;
+    touch-action:none;
+  }
 
-        /* Screens (Menu, Game Over, Paused) */
-        .screen {
-            position: absolute;
-            top: 0; left: 0; width: 100%; height: 100%;
-            display: flex;
-            flex-direction: column;
-            justify-content: center;
-            align-items: center;
-            background: rgba(0, 0, 0, 0.4);
-            z-index: 10;
-            padding: 20px;
-            text-align: center;
-        }
-        .menu-card {
-            padding: 40px 30px;
-            width: 85%;
-            max-width: 340px;
-        }
-        h1 { font-size: 32px; margin-bottom: 10px; font-weight: 800; }
-        .menu-card p { margin-bottom: 24px; font-size: 14px; opacity: 0.9; }
-        
-        .btn-main {
-            width: 100%;
-            padding: 14px;
-            border: none;
-            border-radius: 12px;
-            background: #fff;
-            color: #222;
-            font-size: 18px;
-            font-weight: bold;
-            cursor: pointer;
-            box-shadow: 0 4px 15px rgba(0,0,0,0.2);
-            transition: transform 0.1s;
-        }
-        .btn-main:active { transform: scale(0.96); }
-        .hidden { display: none !important; }
+  /* ---------------- Game container & perspective scene ---------------- */
+  #game-container{
+    position:relative;
+    width:100vw;
+    height:100vh;
+    overflow:hidden;
+  }
 
-        /* Mobile Controls */
-        #controls {
-            position: absolute;
-            bottom: 24px;
-            left: 16px;
-            right: 16px;
-            display: flex;
-            gap: 16px;
-            z-index: 5;
-        }
-        .ctrl-btn {
-            flex: 1;
-            height: 70px;
-            border: 1px solid rgba(255, 255, 255, 0.25);
-            background: rgba(255, 255, 255, 0.15);
-            backdrop-filter: blur(4px);
-            -webkit-backdrop-filter: blur(4px);
-            border-radius: 16px;
-            color: white;
-            font-size: 28px;
-            cursor: pointer;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            box-shadow: 0 8px 32px rgba(0,0,0,0.1);
-        }
-        .ctrl-btn:active { background: rgba(255, 255, 255, 0.35); }
-    </style>
+  #scene{
+    position:absolute;
+    inset:0;
+    transform-origin:center center;
+  }
+
+  /* Camera shake keyframes triggered on collision */
+  @keyframes shake{
+    0%   { transform:translate(0,0) rotate(0deg); }
+    20%  { transform:translate(-8px,4px) rotate(-1deg); }
+    40%  { transform:translate(7px,-5px) rotate(1deg); }
+    60%  { transform:translate(-6px,3px) rotate(-0.6deg); }
+    80%  { transform:translate(5px,-3px) rotate(0.6deg); }
+    100% { transform:translate(0,0) rotate(0deg); }
+  }
+  #scene.shake{ animation:shake 0.4s ease; }
+
+  /* ---------------- Sky ---------------- */
+  #sky{
+    position:absolute; top:0; left:0; right:0; height:38%;
+    background:linear-gradient(to bottom, var(--sky-top), var(--sky-bottom));
+  }
+  /* a couple of simple flat-color low-poly clouds */
+  .cloud{
+    position:absolute; background:#ffffff; opacity:0.85;
+    clip-path:polygon(10% 60%, 25% 20%, 45% 20%, 55% 0%, 75% 20%, 90% 40%, 100% 70%, 0% 70%);
+  }
+
+  /* ---------------- Grass (full ground plane) ---------------- */
+  #grass{
+    position:absolute; top:38%; left:0; right:0; bottom:0;
+    background:linear-gradient(to bottom, var(--grass-1), var(--grass-2));
+  }
+
+  /* ---------------- Road (trapezoid = simple forced perspective) ---------------- */
+  #road{
+    position:absolute; top:38%; left:0; right:0; bottom:0;
+    background:linear-gradient(to bottom, var(--road-edge), var(--road));
+    clip-path:polygon(43% 0%, 57% 0%, 100% 100%, 0% 100%);
+  }
+  /* dashed center line, moves via background-position to simulate running */
+  #center-line{
+    position:absolute; left:50%; top:0; bottom:0; width:6px;
+    transform:translateX(-50%);
+    background-image:repeating-linear-gradient(to bottom, var(--road-line) 0 40px, transparent 40px 90px);
+    opacity:0.9;
+  }
+
+  /* ---------------- Generic world object wrapper (obstacles / decorations) ---------------- */
+  .world-obj{
+    position:absolute;
+    left:50%;
+    top:38%;
+    width:60px;
+    height:60px;
+    transform:translate(-50%,-50%) scale(0.1);
+    will-change:transform, top;
+    pointer-events:none;
+  }
+
+  /* soft blurred CSS shadow shared by obstacles / trees / rocks / player */
+  .soft-shadow{
+    position:absolute;
+    left:50%; bottom:-6px;
+    width:70%; height:14px;
+    background:radial-gradient(ellipse at center, rgba(0,0,0,0.45) 0%, rgba(0,0,0,0) 70%);
+    transform:translateX(-50%);
+  }
+
+  /* ---- Obstacle: low-poly hexagonal "gem crate" ---- */
+  .obstacle-shape{
+    position:absolute; inset:0;
+    clip-path:polygon(50% 0%, 100% 25%, 100% 75%, 50% 100%, 0% 75%, 0% 25%);
+    background:linear-gradient(160deg, var(--obstacle-1) 0%, var(--obstacle-2) 100%);
+    box-shadow:inset 0 -10px 14px rgba(0,0,0,0.25), inset 0 8px 10px rgba(255,255,255,0.25);
+  }
+
+  /* ---- Tree: low-poly two-tone triangle cone ---- */
+  .tree-top{
+    position:absolute; left:50%; top:0; width:56px; height:56px;
+    transform:translateX(-50%);
+    clip-path:polygon(50% 0%, 5% 100%, 95% 100%);
+    background:var(--tree-1);
+  }
+  .tree-top-shade{
+    position:absolute; left:50%; top:0; width:56px; height:56px;
+    transform:translateX(-50%);
+    clip-path:polygon(50% 0%, 50% 100%, 95% 100%);
+    background:var(--tree-2);
+    opacity:0.85;
+  }
+  .tree-trunk{
+    position:absolute; left:50%; bottom:0; width:12px; height:18px;
+    transform:translateX(-50%);
+    background:var(--trunk);
+  }
+
+  /* ---- Rock: low-poly irregular pentagon ---- */
+  .rock-shape{
+    position:absolute; left:50%; bottom:0; width:44px; height:34px;
+    transform:translateX(-50%);
+    clip-path:polygon(10% 100%, 0% 45%, 35% 5%, 80% 0%, 100% 55%, 85% 100%);
+    background:var(--rock-1);
+  }
+  .rock-shade{
+    position:absolute; left:50%; bottom:0; width:44px; height:34px;
+    transform:translateX(-50%);
+    clip-path:polygon(50% 20%, 80% 0%, 100% 55%, 85% 100%, 45% 100%);
+    background:var(--rock-2);
+    opacity:0.8;
+  }
+
+  /* ---------------- Player character ---------------- */
+  #player{
+    position:absolute;
+    left:50%;
+    bottom:8%;
+    width:64px; height:96px;
+    transform:translate(-50%, 0);
+    transition:transform 0.22s cubic-bezier(.4,1.4,.4,1); /* smooth lane switch */
+    z-index:5;
+  }
+  #player .soft-shadow{ bottom:-4px; width:80%; height:16px; }
+  .player-body{
+    position:absolute; left:50%; bottom:0; width:44px; height:52px;
+    transform:translateX(-50%);
+    border-radius:8px;
+    background:linear-gradient(160deg, var(--player-body) 0%, var(--player-body-dark) 100%);
+    box-shadow:inset 0 -10px 12px rgba(0,0,0,0.3), inset 0 6px 8px rgba(255,255,255,0.3);
+  }
+  .player-head{
+    position:absolute; left:50%; bottom:48px; width:30px; height:30px;
+    transform:translateX(-50%);
+    border-radius:6px;
+    background:linear-gradient(160deg, var(--player-head) 0%, var(--player-head-dark) 100%);
+    box-shadow:inset 0 -6px 8px rgba(0,0,0,0.25), inset 0 4px 6px rgba(255,255,255,0.35);
+  }
+  /* little running-legs wobble for extra life */
+  @keyframes bob{
+    0%,100%{ transform:translateX(-50%) translateY(0); }
+    50%{ transform:translateX(-50%) translateY(-4px); }
+  }
+  #player.running .player-body{ animation:bob 0.28s ease-in-out infinite; }
+  #player.running .player-head{ animation:bob 0.28s ease-in-out infinite; }
+
+  /* ---------------- HUD ---------------- */
+  #hud{
+    position:absolute; top:0; left:0; right:0;
+    display:flex; justify-content:space-between; align-items:flex-start;
+    padding:14px 16px;
+    pointer-events:none;
+    z-index:10;
+  }
+  .hud-panel{
+    pointer-events:auto;
+    background:var(--glass-bg);
+    border:1px solid var(--glass-border);
+    backdrop-filter:blur(10px);
+    -webkit-backdrop-filter:blur(10px);
+    border-radius:16px;
+    padding:8px 16px;
+    color:#fff;
+    text-shadow:0 1px 3px rgba(0,0,0,0.35);
+    box-shadow:0 4px 14px rgba(0,0,0,0.15);
+  }
+  .score-label{ font-size:0.7rem; opacity:0.85; letter-spacing:0.05em; text-transform:uppercase; }
+  .score-value{ font-size:1.4rem; font-weight:700; color:var(--accent); }
+  #best-panel .score-value{ color:#fff; }
+
+  #pause-btn{
+    pointer-events:auto;
+    width:44px; height:44px;
+    border:1px solid var(--glass-border);
+    background:var(--glass-bg);
+    backdrop-filter:blur(10px);
+    -webkit-backdrop-filter:blur(10px);
+    border-radius:14px;
+    color:#fff;
+    font-size:1.1rem;
+    display:flex; align-items:center; justify-content:center;
+    cursor:pointer;
+  }
+  #top-right-col{ display:flex; gap:10px; align-items:flex-start; }
+
+  /* ---------------- Bottom lane controls ---------------- */
+  #controls{
+    position:absolute; bottom:0; left:0; right:0;
+    display:flex; gap:16px; justify-content:space-between;
+    padding:0 20px 26px 20px;
+    z-index:10;
+  }
+  .lane-btn{
+    flex:1;
+    max-width:180px;
+    height:78px;
+    border:1px solid var(--glass-border);
+    background:var(--glass-bg);
+    backdrop-filter:blur(12px);
+    -webkit-backdrop-filter:blur(12px);
+    border-radius:22px;
+    color:#fff;
+    font-size:2rem;
+    display:flex; align-items:center; justify-content:center;
+    box-shadow:0 6px 18px rgba(0,0,0,0.2);
+    cursor:pointer;
+    transition:transform 0.1s ease, background 0.1s ease;
+  }
+  .lane-btn:active{ transform:scale(0.92); background:rgba(255,255,255,0.3); }
+
+  /* ---------------- Overlays (pause / game-over / start) ---------------- */
+  .overlay{
+    position:absolute; inset:0;
+    display:flex; align-items:center; justify-content:center;
+    background:rgba(10,12,20,0.55);
+    z-index:20;
+  }
+  .overlay.hidden{ display:none; }
+  .overlay-panel{
+    background:var(--glass-bg);
+    border:1px solid var(--glass-border);
+    backdrop-filter:blur(16px);
+    -webkit-backdrop-filter:blur(16px);
+    border-radius:24px;
+    padding:32px 36px;
+    text-align:center;
+    color:#fff;
+    max-width:88vw;
+    box-shadow:0 10px 30px rgba(0,0,0,0.35);
+  }
+  .overlay-panel h1{ margin:0 0 6px 0; font-size:1.6rem; }
+  .overlay-panel p{ margin:4px 0; opacity:0.9; }
+  .overlay-panel .big-score{ font-size:2.2rem; font-weight:800; color:var(--accent); margin:10px 0; }
+  .overlay-btn{
+    margin-top:16px;
+    padding:12px 28px;
+    border:1px solid var(--glass-border);
+    background:rgba(255,255,255,0.22);
+    border-radius:16px;
+    color:#fff;
+    font-size:1rem;
+    font-weight:600;
+    cursor:pointer;
+  }
+  .overlay-btn:active{ transform:scale(0.96); }
+
+  /* ---------------- Responsive tweaks ---------------- */
+  @media (max-width:480px){
+    .lane-btn{ height:66px; font-size:1.6rem; border-radius:18px; }
+    .score-value{ font-size:1.1rem; }
+    .overlay-panel{ padding:24px 22px; }
+  }
+  @media (min-width:900px){
+    #controls{ padding:0 60px 40px 60px; }
+    .lane-btn{ max-width:220px; }
+  }
+</style>
 </head>
 <body>
 
-    <div id="game-container">
-        <!-- Game HUD -->
-        <div id="hud" class="glass-panel">
-            <div class="score-box">
-                <div>Score</div>
-                <div id="score" class="score-val">0</div>
-            </div>
-            <button id="pause-btn">⏸</button>
-            <div class="score-box" style="text-align: right;">
-                <div>Best</div>
-                <div id="best-score" class="score-val">0</div>
-            </div>
-        </div>
+<!-- ======================================================================
+     HTML SECTION
+     Structure only: scene layers, HUD, controls and overlays.
+====================================================================== -->
+<div id="game-container">
 
-        <!-- Canvas Layer -->
-        <canvas id="gameCanvas"></canvas>
-
-        <!-- Start Screen -->
-        <div id="start-screen" class="screen">
-            <div class="menu-card glass-panel">
-                <h1>INFINITE DODGE</h1>
-                <p>Use Left/Right buttons or A/D keys to dodge obstacles.</p>
-                <button class="btn-main" id="start-btn">START RUN</button>
-            </div>
-        </div>
-
-        <!-- Game Over Screen -->
-        <div id="gameover-screen" class="screen hidden">
-            <div class="menu-card glass-panel">
-                <h1 style="color: #ff5252;">CRASHED!</h1>
-                <p>Watch out for those low-poly blocks.</p>
-                <div style="margin-bottom: 20px;">
-                    <span style="font-size: 14px; opacity:0.8;">Final Score:</span>
-                    <div id="final-score" style="font-size: 36px; font-weight: bold;">0</div>
-                </div>
-                <button class="btn-main" id="restart-btn">RUN AGAIN</button>
-            </div>
-        </div>
-
-        <!-- Pause Screen -->
-        <div id="pause-screen" class="screen hidden">
-            <div class="menu-card glass-panel">
-                <h1>PAUSED</h1>
-                <p>Take a breath. Ready to jump back in?</p>
-                <button class="btn-main" id="resume-btn">RESUME</button>
-            </div>
-        </div>
-
-        <!-- Mobile Touch Controls -->
-        <div id="controls">
-            <button class="ctrl-btn" id="left-btn">⬅</button>
-            <button class="ctrl-btn" id="right-btn">➡</button>
-        </div>
+  <div id="scene">
+    <!-- background layers -->
+    <div id="sky">
+      <div class="cloud" style="width:120px;height:40px;top:20%;left:15%;"></div>
+      <div class="cloud" style="width:90px;height:30px;top:45%;left:60%;"></div>
+      <div class="cloud" style="width:100px;height:34px;top:10%;left:75%;"></div>
     </div>
+    <div id="grass"></div>
+    <div id="road"><div id="center-line"></div></div>
 
-    <!-- --- JavaScript Engine --- -->
-    <script>
-        const canvas = document.getElementById('gameCanvas');
-        const ctx = canvas.getContext('2d');
+    <!-- dynamic world objects (obstacles/trees/rocks) get injected here by JS -->
+    <div id="world-layer"></div>
 
-        // UI Framework Selections
-        const startScreen = document.getElementById('start-screen');
-        const gameoverScreen = document.getElementById('gameover-screen');
-        const pauseScreen = document.getElementById('pause-screen');
-        const scoreDisplay = document.getElementById('score');
-        const bestDisplay = document.getElementById('best-score');
-        const finalScoreDisplay = document.getElementById('final-score');
+    <!-- player character -->
+    <div id="player" class="running">
+      <div class="soft-shadow"></div>
+      <div class="player-body"></div>
+      <div class="player-head"></div>
+    </div>
+  </div>
 
-        // --- Game Config & Constants ---
-        const LANES = [0, 1]; // 0 = Left, 1 = Right
-        const VANISH_Y = 0.45; // Horizon height factor
-        
-        // Pseudo-3D Perspective Projections
-        function project(x3d, y3d, z3d, width, height) {
-            // z3d runs from 1 (horizon) down to 0 (screen bottom)
-            const fov = 0.5;
-            const scale = fov / (z3d + 0.001);
-            const viewX = width / 2 + (x3d * width * scale);
-            const viewY = height * VANISH_Y + ((1 - z3d) * height * (1 - VANISH_Y));
-            return { x: viewX, y: viewY, scale: scale };
-        }
+  <!-- HUD: score / best / pause -->
+  <div id="hud">
+    <div class="hud-panel" id="score-panel">
+      <div class="score-label">Score</div>
+      <div class="score-value" id="score-value">0</div>
+    </div>
+    <div id="top-right-col">
+      <div class="hud-panel" id="best-panel">
+        <div class="score-label">Best</div>
+        <div class="score-value" id="best-value">0</div>
+      </div>
+      <div id="pause-btn">⏸</div>
+    </div>
+  </div>
 
-        // --- Game State Variables ---
-        let state = {
-            running: false,
-            paused: false,
-            score: 0,
-            bestScore: parseInt(localStorage.getItem('inf_dodge_best')) || 0,
-            speed: 0.015,
-            spawnTimer: 0,
-            spawnInterval: 70, // Frames between spawns
-            cameraShake: 0,
-            environmentProgress: 0
-        };
+  <!-- Lane controls -->
+  <div id="controls">
+    <div class="lane-btn" id="btn-left">⬅</div>
+    <div class="lane-btn" id="btn-right">➡</div>
+  </div>
 
-        // --- Entities State ---
-        let player = {
-            lane: 0, 
-            visualX: -0.25, // For smooth interpolation (-0.25 Left, 0.25 Right)
-            targetX: -0.25,
-            size: 0.06
-        };
+  <!-- Start overlay -->
+  <div class="overlay" id="start-overlay">
+    <div class="overlay-panel">
+      <h1>Infinite Dodge</h1>
+      <p>Switch lanes to dodge obstacles forever.</p>
+      <p>Use ⬅ ➡ buttons or Arrow keys / A D</p>
+      <div class="overlay-btn" id="start-btn">Tap to Start</div>
+    </div>
+  </div>
 
-        let obstacles = [];
-        let scenery = []; // Trees/Rocks decor
+  <!-- Pause overlay -->
+  <div class="overlay hidden" id="pause-overlay">
+    <div class="overlay-panel">
+      <h1>Paused</h1>
+      <div class="overlay-btn" id="resume-btn">Resume</div>
+    </div>
+  </div>
 
-        // Update High Score Display Immediately
-        bestDisplay.innerText = state.bestScore;
+  <!-- Game over overlay -->
+  <div class="overlay hidden" id="gameover-overlay">
+    <div class="overlay-panel">
+      <h1>Game Over</h1>
+      <div class="big-score" id="final-score">0</div>
+      <p id="best-msg">Best: 0</p>
+      <div class="overlay-btn" id="restart-btn">Restart</div>
+    </div>
+  </div>
 
-        // --- Screen Setup Resize Handler ---
-        function resize() {
-            const rect = canvas.parentElement.getBoundingClientRect();
-            canvas.width = rect.width;
-            canvas.height = rect.height;
-        }
-        window.addEventListener('resize', resize);
-        resize();
+</div>
 
-        // --- Obstacle Object Pool / Spawner ---
-        function spawnObstacle() {
-            // Pick random lane
-            const lane = Math.random() > 0.5 ? 1 : 0;
-            
-            // Safety Check: Avoid un-dodgeable patterns.
-            // If the last obstacle is very close and in the opposite lane, don't trap the player.
-            if (obstacles.length > 0) {
-                const last = obstacles[obstacles.length - 1];
-                if (last.z > 0.75 && last.lane !== lane) return; 
-            }
+<!-- ======================================================================
+     JAVASCRIPT SECTION
+     Game state, spawn logic, pseudo-3D positioning, update loop, input.
+====================================================================== -->
+<script>
+(function(){
+  "use strict";
 
-            obstacles.push({
-                lane: lane,
-                x3d: lane === 0 ? -0.25 : 0.25,
-                z: 1.0, // Start at horizon
-                width: 0.28,
-                height: 0.15,
-                color: '#ff4757',
-                colorDark: '#ff2e43'
-            });
-        }
+  /* ------------------------------------------------------------------
+     DOM references
+  ------------------------------------------------------------------ */
+  const sceneEl        = document.getElementById('scene');
+  const worldLayer     = document.getElementById('world-layer');
+  const playerEl       = document.getElementById('player');
+  const centerLineEl   = document.getElementById('center-line');
 
-        function spawnSceneryItem(zPos = 1.0) {
-            const side = Math.random() > 0.5 ? 1 : -1;
-            scenery.push({
-                x3d: side * (0.6 + Math.random() * 0.4),
-                z: zPos,
-                type: Math.random() > 0.4 ? 'tree' : 'rock',
-                size: 0.08 + Math.random() * 0.08,
-                color: side > 0 ? '#2ed573' : '#26af5f'
-            });
-        }
+  const scoreValueEl   = document.getElementById('score-value');
+  const bestValueEl    = document.getElementById('best-value');
+  const finalScoreEl   = document.getElementById('final-score');
+  const bestMsgEl      = document.getElementById('best-msg');
 
-        // Pre-populate initial scenery along the horizon pipeline
-        for(let i = 0; i < 12; i++) {
-            spawnSceneryItem(Math.random());
-        }
+  const startOverlay   = document.getElementById('start-overlay');
+  const pauseOverlay   = document.getElementById('pause-overlay');
+  const gameoverOverlay= document.getElementById('gameover-overlay');
 
-        // --- Core Engine Operations ---
-        function initGame() {
-            state.score = 0;
-            state.speed = 0.014;
-            state.spawnInterval = 75;
-            state.cameraShake = 0;
-            obstacles = [];
-            player.lane = 0;
-            player.targetX = -0.25;
-            player.visualX = -0.25;
-            scoreDisplay.innerText = "0";
-            gameoverScreen.classList.add('hidden');
-            pauseScreen.classList.add('hidden');
-            state.running = true;
-            state.paused = false;
-        }
+  const startBtn       = document.getElementById('start-btn');
+  const resumeBtn      = document.getElementById('resume-btn');
+  const restartBtn     = document.getElementById('restart-btn');
+  const pauseBtn       = document.getElementById('pause-btn');
+  const btnLeft        = document.getElementById('btn-left');
+  const btnRight       = document.getElementById('btn-right');
 
-        // --- Draw low-poly 3D shapes ---
-        function drawCube(x3d, z3d, w3d, h3d, baseColor, sideColor, topColor) {
-            const hw = w3d / 2;
-            
-            // 8 coordinates calculations
-            const pBFL = project(x3d - hw, 0, z3d - h3d, canvas.width, canvas.height);
-            const pBFR = project(x3d + hw, 0, z3d - h3d, canvas.width, canvas.height);
-            const pBBL = project(x3d - hw, 0, z3d, canvas.width, canvas.height);
-            const pBBR = project(x3d + hw, 0, z3d, canvas.width, canvas.height);
-            
-            const pTFL = project(x3d - hw, h3d, z3d - h3d, canvas.width, canvas.height);
-            const pTFR = project(x3d + hw, h3d, z3d - h3d, canvas.width, canvas.height);
-            const pTBL = project(x3d - hw, h3d, z3d, canvas.width, canvas.height);
-            const pTBR = project(x3d + hw, h3d, z3d, canvas.width, canvas.height);
+  /* ------------------------------------------------------------------
+     Constants / tuning
+  ------------------------------------------------------------------ */
+  const LANE_OFFSET_VW      = 11;   // how far a lane sits from center at the player row (vw units)
+  const DECOR_OFFSET_VW_L   = -34;  // left decoration offset at near row
+  const DECOR_OFFSET_VW_R   = 34;   // right decoration offset at near row
+  const HORIZON_TOP_PCT     = 38;   // matches #road/#grass top:38%
+  const NEAR_TOP_PCT        = 90;   // row where objects reach the player
 
-            // Back face shadow estimation
-            ctx.fillStyle = 'rgba(0,0,0,0.15)';
-            ctx.beginPath();
-            ctx.moveTo(pBBL.x, pBBL.y); ctx.lineTo(pBBR.x, pBBR.y);
-            ctx.lineTo(pBFR.x, pBFR.y); ctx.lineTo(pBFL.x, pBFL.y);
-            ctx.fill();
+  const BASE_SPEED          = 0.55; // "t" progress per second at score 0
+  const MAX_SPEED           = 1.85;
+  const SPEED_GAIN_PER_PT   = 0.006;
 
-            // Front Face
-            ctx.fillStyle = baseColor;
-            ctx.beginPath();
-            ctx.moveTo(pBFL.x, pBFL.y); ctx.lineTo(pBFR.x, pBFR.y);
-            ctx.lineTo(pTFR.x, pTFR.y); ctx.lineTo(pTFL.x, pTFL.y);
-            ctx.fill();
+  const BASE_SPAWN_INTERVAL = 1.15; // seconds between obstacle spawns at start
+  const MIN_SPAWN_INTERVAL  = 0.62; // never spawn faster than this (keeps it dodgeable)
+  const SPAWN_GAIN_PER_PT   = 0.004;
 
-            // Top Face
-            ctx.fillStyle = topColor || '#fff';
-            ctx.beginPath();
-            ctx.moveTo(pTFL.x, pTFL.y); ctx.lineTo(pTFR.x, pTFR.y);
-            ctx.lineTo(pTBR.x, pTBR.y); ctx.lineTo(pTBL.x, pTBL.y);
-            ctx.fill();
+  const COLLIDE_T_MIN       = 0.90;
+  const COLLIDE_T_MAX       = 1.02;
 
-            // Side Right Face (for volumetric perspective depth alignment)
-            ctx.fillStyle = sideColor;
-            ctx.beginPath();
-            ctx.moveTo(pBFR.x, pBFR.y); ctx.lineTo(pBBR.x, pBBR.y);
-            ctx.lineTo(pTBR.x, pTBR.y); ctx.lineTo(pTFR.x, pTFR.y);
-            ctx.fill();
-        }
+  const STORAGE_KEY = 'infiniteDodge_best';
 
-        // --- Render Pipeline Loop ---
-        function render() {
-            const W = canvas.width;
-            const H = canvas.height;
+  /* ------------------------------------------------------------------
+     Mutable game state
+  ------------------------------------------------------------------ */
+  let running     = false;
+  let paused      = false;
+  let gameOver    = false;
 
-            ctx.save();
-            // Implement Screen Shake Effect on Collision
-            if (state.cameraShake > 0) {
-                const dx = (Math.random() - 0.5) * state.cameraShake;
-                const dy = (Math.random() - 0.5) * state.cameraShake;
-                ctx.translate(dx, dy);
-                state.cameraShake *= 0.85;
-                if(state.cameraShake < 0.5) state.cameraShake = 0;
-            }
+  let score       = 0;
+  let best        = parseFloat(localStorage.getItem(STORAGE_KEY)) || 0;
 
-            // 1. Sky Rendering Environment
-            ctx.fillStyle = '#7cd1f4';
-            ctx.fillRect(0, 0, W, H);
+  let playerLane  = 0;              // 0 = left, 1 = right
+  let speed       = BASE_SPEED;
+  let spawnTimer  = BASE_SPAWN_INTERVAL;
+  let decorTimer  = 0.5;
 
-            // 2. Horizon line separation
-            const horizonY = H * VANISH_Y;
+  let lastTime    = 0;
 
-            // 3. Low poly ground rendering (Grass)
-            ctx.fillStyle = '#73d13d';
-            ctx.fillRect(0, horizonY, W, H - horizonY);
+  // pool of active world objects (obstacles + decorations), reused via 'active' flag
+  const pool = [];
 
-            // 4. Perspective Track / Road Architecture
-            const pRoadL_Far = project(-0.6, 0, 1.0, W, H);
-            const pRoadR_Far = project(0.6, 0, 1.0, W, H);
-            const pRoadL_Near = project(-0.6, 0, 0.0, W, H);
-            const pRoadR_Near = project(0.6, 0, 0.0, W, H);
+  bestValueEl.textContent = Math.floor(best);
 
-            ctx.fillStyle = '#555555'; // Main Flat Road asphalt
-            ctx.beginPath();
-            ctx.moveTo(pRoadL_Far.x, pRoadL_Far.y);
-            ctx.lineTo(pRoadR_Far.x, pRoadR_Far.y);
-            ctx.lineTo(pRoadR_Near.x, pRoadR_Near.y);
-            ctx.lineTo(pRoadL_Near.x, pRoadL_Near.y);
-            ctx.fill();
+  /* ------------------------------------------------------------------
+     Pseudo-3D helpers
+     t goes from 0 (spawn, at horizon) to 1 (arrived at player row).
+  ------------------------------------------------------------------ */
+  function scaleForT(t){
+    return 0.12 + t * t * 0.9;
+  }
+  function topPctForT(t){
+    return HORIZON_TOP_PCT + t * t * (NEAR_TOP_PCT - HORIZON_TOP_PCT);
+  }
+  function xOffsetVwForT(t, nearOffsetVw){
+    return nearOffsetVw * t;
+  }
 
-            // Central White Lane Splitter dash lines mapping
-            ctx.strokeStyle = '#ffffff';
-            ctx.lineWidth = 3;
-            ctx.setLineDash([15, 20]);
-            
-            // Animate line dashboard dynamic scrolling offset via state progression
-            ctx.lineDashOffset = -state.environmentProgress * 180;
-            ctx.beginPath();
-            const pCenter_Far = project(0, 0, 1.0, W, H);
-            const pCenter_Near = project(0, 0, 0.0, W, H);
-            ctx.moveTo(pCenter_Far.x, pCenter_Far.y);
-            ctx.lineTo(pCenter_Near.x, pCenter_Near.y);
-            ctx.stroke();
-            ctx.setLineDash([]); // Reset line dashes
+  function applyTransform(el, t, nearOffsetVw){
+    const s = scaleForT(t);
+    const top = topPctForT(t);
+    const xVw = xOffsetVwForT(t, nearOffsetVw);
+    el.style.top = top + '%';
+    el.style.transform = 'translate(-50%,-50%) translateX(' + xVw + 'vw) scale(' + s.toFixed(3) + ')';
+    // objects further away render behind nearer ones
+    el.style.zIndex = String(Math.floor(t * 100) + 1);
+  }
 
-            // 5. Draw Decorative Scenery Objects
-            scenery.forEach(item => {
-                const pt = project(item.x3d, 0, item.z, W, H);
-                const size = item.size * pt.scale * W;
-                if(item.type === 'tree') {
-                    // Primitive low poly triangle tree geometry
-                    ctx.fillStyle = '#795548'; // Trunk
-                    ctx.fillRect(pt.x - size*0.15, pt.y - size*0.3, size*0.3, size*0.4);
-                    ctx.fillStyle = item.color; // Foliage Prism layer
-                    ctx.beginPath();
-                    ctx.moveTo(pt.x, pt.y - size * 1.4);
-                    ctx.lineTo(pt.x - size*0.6, pt.y - size*0.3);
-                    ctx.lineTo(pt.x + size*0.6, pt.y - size*0.3);
-                    ctx.closePath();
-                    ctx.fill();
-                } else {
-                    // Rock prism configuration
-                    ctx.fillStyle = '#a1a1a1';
-                    ctx.beginPath();
-                    ctx.moveTo(pt.x - size*0.5, pt.y);
-                    ctx.lineTo(pt.x - size*0.2, pt.y - size*0.6);
-                    ctx.lineTo(pt.x + size*0.4, pt.y - size*0.5);
-                    ctx.lineTo(pt.x + size*0.5, pt.y);
-                    ctx.closePath();
-                    ctx.fill();
-                }
-            });
+  /* ------------------------------------------------------------------
+     Building DOM content for each object type (built once, reused)
+  ------------------------------------------------------------------ */
+  function buildObstacleDom(container){
+    container.innerHTML =
+      '<div class="soft-shadow"></div>' +
+      '<div class="obstacle-shape"></div>';
+  }
+  function buildTreeDom(container){
+    container.innerHTML =
+      '<div class="soft-shadow"></div>' +
+      '<div class="tree-trunk"></div>' +
+      '<div class="tree-top"></div>' +
+      '<div class="tree-top-shade"></div>';
+  }
+  function buildRockDom(container){
+    container.innerHTML =
+      '<div class="soft-shadow"></div>' +
+      '<div class="rock-shape"></div>' +
+      '<div class="rock-shade"></div>';
+  }
 
-            // 6. Draw Obstacles (Sorted Far to Near to solve painters algorithm sorting)
-            obstacles.forEach(obs => {
-                drawCube(obs.x3d, obs.z, obs.width, obs.height, obs.color, obs.colorDark, '#ff6b81');
-            });
+  /* ------------------------------------------------------------------
+     Object pool management
+     type: 'obstacle' | 'tree' | 'rock'
+     lane: 0 or 1 (only meaningful for obstacles)
+     side: -1 or 1 (only meaningful for decorations)
+  ------------------------------------------------------------------ */
+  function getFreeObject(){
+    for (let i = 0; i < pool.length; i++){
+      if (!pool[i].active) return pool[i];
+    }
+    const obj = {
+      active:false,
+      type:null,
+      lane:0,
+      side:1,
+      t:0,
+      hit:false,
+      el:document.createElement('div')
+    };
+    obj.el.className = 'world-obj';
+    worldLayer.appendChild(obj.el);
+    pool.push(obj);
+    return obj;
+  }
 
-            // 7. Draw Player Character Model (Always fixed close at bottom z=0.15)
-            // Smooth linear interpolation step for shifting lanes
-            player.visualX += (player.targetX - player.visualX) * 0.25;
-            
-            // Base character dimensions rendering
-            drawCube(player.visualX, 0.16, player.size, player.size, '#2e86de', '#1b4f72', '#54a0ff'); // Torso
-            drawCube(player.visualX, 0.16 + player.size, player.size*0.6, player.size*0.5, '#54a0ff', '#2e86de', '#74b9ff'); // Head
+  function spawnObstacle(){
+    // avoid stacking two obstacles too close together in world-progress
+    for (let i = 0; i < pool.length; i++){
+      const o = pool[i];
+      if (o.active && o.type === 'obstacle' && o.t < 0.28) return;
+    }
+    const lane = Math.random() < 0.5 ? 0 : 1;
+    const obj = getFreeObject();
+    obj.active = true;
+    obj.type = 'obstacle';
+    obj.lane = lane;
+    obj.t = 0;
+    obj.hit = false;
+    buildObstacleDom(obj.el);
+    applyTransform(obj.el, 0, LANE_OFFSET_VW * (lane === 0 ? -1 : 1));
+  }
 
-            ctx.restore();
-        }
+  function spawnDecoration(){
+    const side = Math.random() < 0.5 ? -1 : 1;
+    const isTree = Math.random() < 0.6;
+    const obj = getFreeObject();
+    obj.active = true;
+    obj.type = isTree ? 'tree' : 'rock';
+    obj.side = side;
+    obj.t = 0;
+    if (isTree) buildTreeDom(obj.el); else buildRockDom(obj.el);
+    applyTransform(obj.el, 0, (side < 0 ? DECOR_OFFSET_VW_L : DECOR_OFFSET_VW_R));
+  }
 
-        // --- Core Framework Simulation Engine Loop ---
-        function update() {
-            if (!state.running || state.paused) return;
+  /* ------------------------------------------------------------------
+     Player lane switching
+  ------------------------------------------------------------------ */
+  function setPlayerLane(lane){
+    if (gameOver || !running) return;
+    if (lane === playerLane) return;
+    playerLane = lane;
+    const xVw = LANE_OFFSET_VW * (lane === 0 ? -1 : 1);
+    playerEl.style.transform = 'translate(-50%,0) translateX(' + xVw + 'vw)';
+  }
 
-            // Increment progressive environment scroll
-            state.environmentProgress += state.speed;
-
-            // Spawner ticks engine handling
-            state.spawnTimer++;
-            if (state.spawnTimer >= state.spawnInterval) {
-                spawnObstacle();
-                state.spawnTimer = 0;
-            }
-
-            // Scenery dynamic population mechanics
-            if(Math.random() < 0.08) {
-                spawnSceneryItem(1.0);
-            }
-
-            // Scenery engine array updates
-            for (let i = scenery.length - 1; i >= 0; i--) {
-                scenery[i].z -= state.speed;
-                if (scenery[i].z <= 0) {
-                    scenery.splice(i, 1);
-                }
-            }
-
-            // Obstacles physical tracking & collision pipeline loops
-            for (let i = obstacles.length - 1; i >= 0; i--) {
-                let obs = obstacles[i];
-                obs.z -= state.speed; // Progress object toward screen bottom
-
-                // Trigger scoring calculation pass-by milestone
-                if (!obs.passed && obs.z < 0.14) {
-                    obs.passed = true;
-                    state.score++;
-                    scoreDisplay.innerText = state.score;
-
-                    // Dynamic scaling difficulty configurations
-                    if(state.score % 5 === 0) {
-                        state.speed += 0.0015;
-                        state.spawnInterval = Math.max(38, state.spawnInterval - 4);
-                    }
-                }
-
-                // Crash Test Matrix Mapping Calculations (Z boundaries match player block volume space)
-                if (obs.z > 0.10 && obs.z < 0.20) {
-                    // Check if obstacle matches current target player lane grid assignment
-                    if (obs.lane === player.lane) {
-                        gameOver();
-                    }
-                }
-
-                // Purge out of bound entities to prevent leakage
-                if (obs.z <= 0) {
-                    obstacles.splice(i, 1);
-                }
-            }
-        }
-
-        function gameOver() {
-            state.running = false;
-            state.cameraShake = 25; // Trigger heavy screen shake animation
-            
-            if (state.score > state.bestScore) {
-                state.bestScore = state.score;
-               
+  /* ------------------------------------------------------------------
+     Collision / difficulty helpers
+  ------------------------------------------------------------------ */
+  function currentSpeed
