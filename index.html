@@ -4,325 +4,116 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
 <title>Infinite Dodge</title>
-
-<!-- ======================================================================
-     CSS SECTION
-     All visual styling: sky, grass, road, low-poly shapes, HUD, buttons,
-     glassmorphism panels and animations. No external fonts/images/libs.
-====================================================================== -->
+<!-- =================== CSS SECTION =================== -->
 <style>
-  :root{
-    /* ---- design tokens ---- */
-    --sky-top:#8fd3ff;
-    --sky-bottom:#e7f8ff;
-    --grass-1:#5fb95f;
-    --grass-2:#4a9e4a;
-    --road:#54545c;
-    --road-edge:#3d3d43;
-    --road-line:#f5f5f5;
-    --obstacle-1:#ff6b57;
-    --obstacle-2:#c23a26;
-    --player-body:#3b82f6;
-    --player-body-dark:#25539e;
-    --player-head:#ffd166;
-    --player-head-dark:#e0a83e;
-    --tree-1:#2f7a3d;
-    --tree-2:#1c4f27;
-    --trunk:#7a5230;
-    --rock-1:#a3a3ab;
-    --rock-2:#75757d;
-    --glass-bg:rgba(255,255,255,0.16);
-    --glass-border:rgba(255,255,255,0.35);
-    --accent:#ffce54;
-    --danger:#ff4d4d;
-  }
+:root{
+  --sky-top:#8fd3ff; --sky-bottom:#e7f8ff; --grass-1:#5fb95f; --grass-2:#4a9e4a;
+  --road:#54545c; --road-edge:#3d3d43; --road-line:#f5f5f5;
+  --obstacle-1:#ff6b57; --obstacle-2:#c23a26;
+  --player-body:#3b82f6; --player-body-dark:#25539e; --player-head:#ffd166; --player-head-dark:#e0a83e;
+  --tree-1:#2f7a3d; --tree-2:#1c4f27; --trunk:#7a5230; --rock-1:#a3a3ab; --rock-2:#75757d;
+  --glass-bg:rgba(255,255,255,0.16); --glass-border:rgba(255,255,255,0.35); --accent:#ffce54;
+}
+*{ box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+html,body{ margin:0; padding:0; width:100%; height:100%; overflow:hidden; background:#000;
+  font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Arial,sans-serif; user-select:none; touch-action:none; }
 
-  *{ box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+/* ---- scene / perspective ---- */
+#game-container{ position:relative; width:100vw; height:100vh; overflow:hidden; }
+#scene{ position:absolute; inset:0; transform-origin:center center; }
+@keyframes shake{ 0%,100%{transform:translate(0,0) rotate(0deg);} 20%{transform:translate(-8px,4px) rotate(-1deg);}
+  40%{transform:translate(7px,-5px) rotate(1deg);} 60%{transform:translate(-6px,3px) rotate(-.6deg);} 80%{transform:translate(5px,-3px) rotate(.6deg);} }
+#scene.shake{ animation:shake .4s ease; }
 
-  html,body{
-    margin:0; padding:0; width:100%; height:100%;
-    overflow:hidden;
-    font-family:-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif;
-    background:#000;
-    user-select:none;
-    touch-action:none;
-  }
+/* ---- sky / grass / road ---- */
+#sky{ position:absolute; top:0; left:0; right:0; height:38%; background:linear-gradient(to bottom,var(--sky-top),var(--sky-bottom)); }
+.cloud{ position:absolute; background:#fff; opacity:.85; clip-path:polygon(10% 60%,25% 20%,45% 20%,55% 0%,75% 20%,90% 40%,100% 70%,0% 70%); }
+#grass{ position:absolute; top:38%; left:0; right:0; bottom:0; background:linear-gradient(to bottom,var(--grass-1),var(--grass-2)); }
+#road{ position:absolute; top:38%; left:0; right:0; bottom:0; background:linear-gradient(to bottom,var(--road-edge),var(--road));
+  clip-path:polygon(43% 0%,57% 0%,100% 100%,0% 100%); }
+#center-line{ position:absolute; left:50%; top:0; bottom:0; width:6px; transform:translateX(-50%); opacity:.9;
+  background-image:repeating-linear-gradient(to bottom,var(--road-line) 0 40px,transparent 40px 90px); }
 
-  /* ---------------- Game container & perspective scene ---------------- */
-  #game-container{
-    position:relative;
-    width:100vw;
-    height:100vh;
-    overflow:hidden;
-  }
+/* ---- generic pseudo-3D world object ---- */
+.world-obj{ position:absolute; left:50%; top:38%; width:60px; height:60px; transform:translate(-50%,-50%) scale(.1);
+  will-change:transform,top; pointer-events:none; }
+.soft-shadow{ position:absolute; left:50%; bottom:-6px; width:70%; height:14px; transform:translateX(-50%);
+  background:radial-gradient(ellipse at center, rgba(0,0,0,.45) 0%, rgba(0,0,0,0) 70%); }
 
-  #scene{
-    position:absolute;
-    inset:0;
-    transform-origin:center center;
-  }
+/* low-poly obstacle (hex gem/crate) */
+.obstacle-shape{ position:absolute; inset:0; clip-path:polygon(50% 0%,100% 25%,100% 75%,50% 100%,0% 75%,0% 25%);
+  background:linear-gradient(160deg,var(--obstacle-1) 0%,var(--obstacle-2) 100%);
+  box-shadow:inset 0 -10px 14px rgba(0,0,0,.25), inset 0 8px 10px rgba(255,255,255,.25); }
 
-  /* Camera shake keyframes triggered on collision */
-  @keyframes shake{
-    0%   { transform:translate(0,0) rotate(0deg); }
-    20%  { transform:translate(-8px,4px) rotate(-1deg); }
-    40%  { transform:translate(7px,-5px) rotate(1deg); }
-    60%  { transform:translate(-6px,3px) rotate(-0.6deg); }
-    80%  { transform:translate(5px,-3px) rotate(0.6deg); }
-    100% { transform:translate(0,0) rotate(0deg); }
-  }
-  #scene.shake{ animation:shake 0.4s ease; }
+/* low-poly tree */
+.tree-top{ position:absolute; left:50%; top:0; width:56px; height:56px; transform:translateX(-50%);
+  clip-path:polygon(50% 0%,5% 100%,95% 100%); background:var(--tree-1); }
+.tree-top-shade{ position:absolute; left:50%; top:0; width:56px; height:56px; transform:translateX(-50%);
+  clip-path:polygon(50% 0%,50% 100%,95% 100%); background:var(--tree-2); opacity:.85; }
+.tree-trunk{ position:absolute; left:50%; bottom:0; width:12px; height:18px; transform:translateX(-50%); background:var(--trunk); }
 
-  /* ---------------- Sky ---------------- */
-  #sky{
-    position:absolute; top:0; left:0; right:0; height:38%;
-    background:linear-gradient(to bottom, var(--sky-top), var(--sky-bottom));
-  }
-  /* a couple of simple flat-color low-poly clouds */
-  .cloud{
-    position:absolute; background:#ffffff; opacity:0.85;
-    clip-path:polygon(10% 60%, 25% 20%, 45% 20%, 55% 0%, 75% 20%, 90% 40%, 100% 70%, 0% 70%);
-  }
+/* low-poly rock */
+.rock-shape{ position:absolute; left:50%; bottom:0; width:44px; height:34px; transform:translateX(-50%);
+  clip-path:polygon(10% 100%,0% 45%,35% 5%,80% 0%,100% 55%,85% 100%); background:var(--rock-1); }
+.rock-shade{ position:absolute; left:50%; bottom:0; width:44px; height:34px; transform:translateX(-50%);
+  clip-path:polygon(50% 20%,80% 0%,100% 55%,85% 100%,45% 100%); background:var(--rock-2); opacity:.8; }
 
-  /* ---------------- Grass (full ground plane) ---------------- */
-  #grass{
-    position:absolute; top:38%; left:0; right:0; bottom:0;
-    background:linear-gradient(to bottom, var(--grass-1), var(--grass-2));
-  }
+/* ---- player ---- */
+#player{ position:absolute; left:50%; bottom:8%; width:64px; height:96px; transform:translate(-50%,0);
+  transition:transform .22s cubic-bezier(.4,1.4,.4,1); z-index:5; }
+#player .soft-shadow{ bottom:-4px; width:80%; height:16px; }
+.player-body{ position:absolute; left:50%; bottom:0; width:44px; height:52px; transform:translateX(-50%); border-radius:8px;
+  background:linear-gradient(160deg,var(--player-body) 0%,var(--player-body-dark) 100%);
+  box-shadow:inset 0 -10px 12px rgba(0,0,0,.3), inset 0 6px 8px rgba(255,255,255,.3); }
+.player-head{ position:absolute; left:50%; bottom:48px; width:30px; height:30px; transform:translateX(-50%); border-radius:6px;
+  background:linear-gradient(160deg,var(--player-head) 0%,var(--player-head-dark) 100%);
+  box-shadow:inset 0 -6px 8px rgba(0,0,0,.25), inset 0 4px 6px rgba(255,255,255,.35); }
+@keyframes bob{ 0%,100%{transform:translateX(-50%) translateY(0);} 50%{transform:translateX(-50%) translateY(-4px);} }
+#player.running .player-body, #player.running .player-head{ animation:bob .28s ease-in-out infinite; }
 
-  /* ---------------- Road (trapezoid = simple forced perspective) ---------------- */
-  #road{
-    position:absolute; top:38%; left:0; right:0; bottom:0;
-    background:linear-gradient(to bottom, var(--road-edge), var(--road));
-    clip-path:polygon(43% 0%, 57% 0%, 100% 100%, 0% 100%);
-  }
-  /* dashed center line, moves via background-position to simulate running */
-  #center-line{
-    position:absolute; left:50%; top:0; bottom:0; width:6px;
-    transform:translateX(-50%);
-    background-image:repeating-linear-gradient(to bottom, var(--road-line) 0 40px, transparent 40px 90px);
-    opacity:0.9;
-  }
+/* ---- HUD ---- */
+#hud{ position:absolute; top:0; left:0; right:0; display:flex; justify-content:space-between; align-items:flex-start;
+  padding:14px 16px; pointer-events:none; z-index:10; }
+.hud-panel{ pointer-events:auto; background:var(--glass-bg); border:1px solid var(--glass-border); backdrop-filter:blur(10px);
+  -webkit-backdrop-filter:blur(10px); border-radius:16px; padding:8px 16px; color:#fff;
+  text-shadow:0 1px 3px rgba(0,0,0,.35); box-shadow:0 4px 14px rgba(0,0,0,.15); }
+.score-label{ font-size:.7rem; opacity:.85; letter-spacing:.05em; text-transform:uppercase; }
+.score-value{ font-size:1.4rem; font-weight:700; color:var(--accent); }
+#best-panel .score-value{ color:#fff; }
+#pause-btn{ pointer-events:auto; width:44px; height:44px; border:1px solid var(--glass-border); background:var(--glass-bg);
+  backdrop-filter:blur(10px); -webkit-backdrop-filter:blur(10px); border-radius:14px; color:#fff; font-size:1.1rem;
+  display:flex; align-items:center; justify-content:center; cursor:pointer; }
+#top-right-col{ display:flex; gap:10px; align-items:flex-start; }
 
-  /* ---------------- Generic world object wrapper (obstacles / decorations) ---------------- */
-  .world-obj{
-    position:absolute;
-    left:50%;
-    top:38%;
-    width:60px;
-    height:60px;
-    transform:translate(-50%,-50%) scale(0.1);
-    will-change:transform, top;
-    pointer-events:none;
-  }
+/* ---- bottom lane controls ---- */
+#controls{ position:absolute; bottom:0; left:0; right:0; display:flex; gap:16px; justify-content:space-between; padding:0 20px 26px 20px; z-index:10; }
+.lane-btn{ flex:1; max-width:180px; height:78px; border:1px solid var(--glass-border); background:var(--glass-bg);
+  backdrop-filter:blur(12px); -webkit-backdrop-filter:blur(12px); border-radius:22px; color:#fff; font-size:2rem;
+  display:flex; align-items:center; justify-content:center; box-shadow:0 6px 18px rgba(0,0,0,.2); cursor:pointer;
+  transition:transform .1s ease, background .1s ease; }
+.lane-btn:active{ transform:scale(.92); background:rgba(255,255,255,.3); }
 
-  /* soft blurred CSS shadow shared by obstacles / trees / rocks / player */
-  .soft-shadow{
-    position:absolute;
-    left:50%; bottom:-6px;
-    width:70%; height:14px;
-    background:radial-gradient(ellipse at center, rgba(0,0,0,0.45) 0%, rgba(0,0,0,0) 70%);
-    transform:translateX(-50%);
-  }
+/* ---- overlays ---- */
+.overlay{ position:absolute; inset:0; display:flex; align-items:center; justify-content:center; background:rgba(10,12,20,.55); z-index:20; }
+.overlay.hidden{ display:none; }
+.overlay-panel{ background:var(--glass-bg); border:1px solid var(--glass-border); backdrop-filter:blur(16px);
+  -webkit-backdrop-filter:blur(16px); border-radius:24px; padding:32px 36px; text-align:center; color:#fff; max-width:88vw;
+  box-shadow:0 10px 30px rgba(0,0,0,.35); }
+.overlay-panel h1{ margin:0 0 6px 0; font-size:1.6rem; }
+.overlay-panel p{ margin:4px 0; opacity:.9; }
+.overlay-panel .big-score{ font-size:2.2rem; font-weight:800; color:var(--accent); margin:10px 0; }
+.overlay-btn{ margin-top:16px; padding:12px 28px; border:1px solid var(--glass-border); background:rgba(255,255,255,.22);
+  border-radius:16px; color:#fff; font-size:1rem; font-weight:600; cursor:pointer; }
+.overlay-btn:active{ transform:scale(.96); }
 
-  /* ---- Obstacle: low-poly hexagonal "gem crate" ---- */
-  .obstacle-shape{
-    position:absolute; inset:0;
-    clip-path:polygon(50% 0%, 100% 25%, 100% 75%, 50% 100%, 0% 75%, 0% 25%);
-    background:linear-gradient(160deg, var(--obstacle-1) 0%, var(--obstacle-2) 100%);
-    box-shadow:inset 0 -10px 14px rgba(0,0,0,0.25), inset 0 8px 10px rgba(255,255,255,0.25);
-  }
-
-  /* ---- Tree: low-poly two-tone triangle cone ---- */
-  .tree-top{
-    position:absolute; left:50%; top:0; width:56px; height:56px;
-    transform:translateX(-50%);
-    clip-path:polygon(50% 0%, 5% 100%, 95% 100%);
-    background:var(--tree-1);
-  }
-  .tree-top-shade{
-    position:absolute; left:50%; top:0; width:56px; height:56px;
-    transform:translateX(-50%);
-    clip-path:polygon(50% 0%, 50% 100%, 95% 100%);
-    background:var(--tree-2);
-    opacity:0.85;
-  }
-  .tree-trunk{
-    position:absolute; left:50%; bottom:0; width:12px; height:18px;
-    transform:translateX(-50%);
-    background:var(--trunk);
-  }
-
-  /* ---- Rock: low-poly irregular pentagon ---- */
-  .rock-shape{
-    position:absolute; left:50%; bottom:0; width:44px; height:34px;
-    transform:translateX(-50%);
-    clip-path:polygon(10% 100%, 0% 45%, 35% 5%, 80% 0%, 100% 55%, 85% 100%);
-    background:var(--rock-1);
-  }
-  .rock-shade{
-    position:absolute; left:50%; bottom:0; width:44px; height:34px;
-    transform:translateX(-50%);
-    clip-path:polygon(50% 20%, 80% 0%, 100% 55%, 85% 100%, 45% 100%);
-    background:var(--rock-2);
-    opacity:0.8;
-  }
-
-  /* ---------------- Player character ---------------- */
-  #player{
-    position:absolute;
-    left:50%;
-    bottom:8%;
-    width:64px; height:96px;
-    transform:translate(-50%, 0);
-    transition:transform 0.22s cubic-bezier(.4,1.4,.4,1); /* smooth lane switch */
-    z-index:5;
-  }
-  #player .soft-shadow{ bottom:-4px; width:80%; height:16px; }
-  .player-body{
-    position:absolute; left:50%; bottom:0; width:44px; height:52px;
-    transform:translateX(-50%);
-    border-radius:8px;
-    background:linear-gradient(160deg, var(--player-body) 0%, var(--player-body-dark) 100%);
-    box-shadow:inset 0 -10px 12px rgba(0,0,0,0.3), inset 0 6px 8px rgba(255,255,255,0.3);
-  }
-  .player-head{
-    position:absolute; left:50%; bottom:48px; width:30px; height:30px;
-    transform:translateX(-50%);
-    border-radius:6px;
-    background:linear-gradient(160deg, var(--player-head) 0%, var(--player-head-dark) 100%);
-    box-shadow:inset 0 -6px 8px rgba(0,0,0,0.25), inset 0 4px 6px rgba(255,255,255,0.35);
-  }
-  /* little running-legs wobble for extra life */
-  @keyframes bob{
-    0%,100%{ transform:translateX(-50%) translateY(0); }
-    50%{ transform:translateX(-50%) translateY(-4px); }
-  }
-  #player.running .player-body{ animation:bob 0.28s ease-in-out infinite; }
-  #player.running .player-head{ animation:bob 0.28s ease-in-out infinite; }
-
-  /* ---------------- HUD ---------------- */
-  #hud{
-    position:absolute; top:0; left:0; right:0;
-    display:flex; justify-content:space-between; align-items:flex-start;
-    padding:14px 16px;
-    pointer-events:none;
-    z-index:10;
-  }
-  .hud-panel{
-    pointer-events:auto;
-    background:var(--glass-bg);
-    border:1px solid var(--glass-border);
-    backdrop-filter:blur(10px);
-    -webkit-backdrop-filter:blur(10px);
-    border-radius:16px;
-    padding:8px 16px;
-    color:#fff;
-    text-shadow:0 1px 3px rgba(0,0,0,0.35);
-    box-shadow:0 4px 14px rgba(0,0,0,0.15);
-  }
-  .score-label{ font-size:0.7rem; opacity:0.85; letter-spacing:0.05em; text-transform:uppercase; }
-  .score-value{ font-size:1.4rem; font-weight:700; color:var(--accent); }
-  #best-panel .score-value{ color:#fff; }
-
-  #pause-btn{
-    pointer-events:auto;
-    width:44px; height:44px;
-    border:1px solid var(--glass-border);
-    background:var(--glass-bg);
-    backdrop-filter:blur(10px);
-    -webkit-backdrop-filter:blur(10px);
-    border-radius:14px;
-    color:#fff;
-    font-size:1.1rem;
-    display:flex; align-items:center; justify-content:center;
-    cursor:pointer;
-  }
-  #top-right-col{ display:flex; gap:10px; align-items:flex-start; }
-
-  /* ---------------- Bottom lane controls ---------------- */
-  #controls{
-    position:absolute; bottom:0; left:0; right:0;
-    display:flex; gap:16px; justify-content:space-between;
-    padding:0 20px 26px 20px;
-    z-index:10;
-  }
-  .lane-btn{
-    flex:1;
-    max-width:180px;
-    height:78px;
-    border:1px solid var(--glass-border);
-    background:var(--glass-bg);
-    backdrop-filter:blur(12px);
-    -webkit-backdrop-filter:blur(12px);
-    border-radius:22px;
-    color:#fff;
-    font-size:2rem;
-    display:flex; align-items:center; justify-content:center;
-    box-shadow:0 6px 18px rgba(0,0,0,0.2);
-    cursor:pointer;
-    transition:transform 0.1s ease, background 0.1s ease;
-  }
-  .lane-btn:active{ transform:scale(0.92); background:rgba(255,255,255,0.3); }
-
-  /* ---------------- Overlays (pause / game-over / start) ---------------- */
-  .overlay{
-    position:absolute; inset:0;
-    display:flex; align-items:center; justify-content:center;
-    background:rgba(10,12,20,0.55);
-    z-index:20;
-  }
-  .overlay.hidden{ display:none; }
-  .overlay-panel{
-    background:var(--glass-bg);
-    border:1px solid var(--glass-border);
-    backdrop-filter:blur(16px);
-    -webkit-backdrop-filter:blur(16px);
-    border-radius:24px;
-    padding:32px 36px;
-    text-align:center;
-    color:#fff;
-    max-width:88vw;
-    box-shadow:0 10px 30px rgba(0,0,0,0.35);
-  }
-  .overlay-panel h1{ margin:0 0 6px 0; font-size:1.6rem; }
-  .overlay-panel p{ margin:4px 0; opacity:0.9; }
-  .overlay-panel .big-score{ font-size:2.2rem; font-weight:800; color:var(--accent); margin:10px 0; }
-  .overlay-btn{
-    margin-top:16px;
-    padding:12px 28px;
-    border:1px solid var(--glass-border);
-    background:rgba(255,255,255,0.22);
-    border-radius:16px;
-    color:#fff;
-    font-size:1rem;
-    font-weight:600;
-    cursor:pointer;
-  }
-  .overlay-btn:active{ transform:scale(0.96); }
-
-  /* ---------------- Responsive tweaks ---------------- */
-  @media (max-width:480px){
-    .lane-btn{ height:66px; font-size:1.6rem; border-radius:18px; }
-    .score-value{ font-size:1.1rem; }
-    .overlay-panel{ padding:24px 22px; }
-  }
-  @media (min-width:900px){
-    #controls{ padding:0 60px 40px 60px; }
-    .lane-btn{ max-width:220px; }
-  }
+@media (max-width:480px){ .lane-btn{height:66px;font-size:1.6rem;border-radius:18px;} .score-value{font-size:1.1rem;} .overlay-panel{padding:24px 22px;} }
+@media (min-width:900px){ #controls{padding:0 60px 40px 60px;} .lane-btn{max-width:220px;} }
 </style>
 </head>
 <body>
-
-<!-- ======================================================================
-     HTML SECTION
-     Structure only: scene layers, HUD, controls and overlays.
-====================================================================== -->
+<!-- =================== HTML SECTION =================== -->
 <div id="game-container">
-
   <div id="scene">
-    <!-- background layers -->
     <div id="sky">
       <div class="cloud" style="width:120px;height:40px;top:20%;left:15%;"></div>
       <div class="cloud" style="width:90px;height:30px;top:45%;left:60%;"></div>
@@ -330,40 +121,25 @@
     </div>
     <div id="grass"></div>
     <div id="road"><div id="center-line"></div></div>
-
-    <!-- dynamic world objects (obstacles/trees/rocks) get injected here by JS -->
     <div id="world-layer"></div>
-
-    <!-- player character -->
     <div id="player" class="running">
-      <div class="soft-shadow"></div>
-      <div class="player-body"></div>
-      <div class="player-head"></div>
+      <div class="soft-shadow"></div><div class="player-body"></div><div class="player-head"></div>
     </div>
   </div>
 
-  <!-- HUD: score / best / pause -->
   <div id="hud">
-    <div class="hud-panel" id="score-panel">
-      <div class="score-label">Score</div>
-      <div class="score-value" id="score-value">0</div>
-    </div>
+    <div class="hud-panel" id="score-panel"><div class="score-label">Score</div><div class="score-value" id="score-value">0</div></div>
     <div id="top-right-col">
-      <div class="hud-panel" id="best-panel">
-        <div class="score-label">Best</div>
-        <div class="score-value" id="best-value">0</div>
-      </div>
+      <div class="hud-panel" id="best-panel"><div class="score-label">Best</div><div class="score-value" id="best-value">0</div></div>
       <div id="pause-btn">⏸</div>
     </div>
   </div>
 
-  <!-- Lane controls -->
   <div id="controls">
     <div class="lane-btn" id="btn-left">⬅</div>
     <div class="lane-btn" id="btn-right">➡</div>
   </div>
 
-  <!-- Start overlay -->
   <div class="overlay" id="start-overlay">
     <div class="overlay-panel">
       <h1>Infinite Dodge</h1>
@@ -373,15 +149,10 @@
     </div>
   </div>
 
-  <!-- Pause overlay -->
   <div class="overlay hidden" id="pause-overlay">
-    <div class="overlay-panel">
-      <h1>Paused</h1>
-      <div class="overlay-btn" id="resume-btn">Resume</div>
-    </div>
+    <div class="overlay-panel"><h1>Paused</h1><div class="overlay-btn" id="resume-btn">Resume</div></div>
   </div>
 
-  <!-- Game over overlay -->
   <div class="overlay hidden" id="gameover-overlay">
     <div class="overlay-panel">
       <h1>Game Over</h1>
@@ -390,197 +161,183 @@
       <div class="overlay-btn" id="restart-btn">Restart</div>
     </div>
   </div>
-
 </div>
 
-<!-- ======================================================================
-     JAVASCRIPT SECTION
-     Game state, spawn logic, pseudo-3D positioning, update loop, input.
-====================================================================== -->
+<!-- =================== JAVASCRIPT SECTION =================== -->
 <script>
 (function(){
-  "use strict";
+"use strict";
+/* ---- DOM refs ---- */
+const sceneEl=document.getElementById('scene'), worldLayer=document.getElementById('world-layer'),
+  playerEl=document.getElementById('player'), centerLineEl=document.getElementById('center-line'),
+  scoreValueEl=document.getElementById('score-value'), bestValueEl=document.getElementById('best-value'),
+  finalScoreEl=document.getElementById('final-score'), bestMsgEl=document.getElementById('best-msg'),
+  startOverlay=document.getElementById('start-overlay'), pauseOverlay=document.getElementById('pause-overlay'),
+  gameoverOverlay=document.getElementById('gameover-overlay'), startBtn=document.getElementById('start-btn'),
+  resumeBtn=document.getElementById('resume-btn'), restartBtn=document.getElementById('restart-btn'),
+  pauseBtn=document.getElementById('pause-btn'), btnLeft=document.getElementById('btn-left'), btnRight=document.getElementById('btn-right');
 
-  /* ------------------------------------------------------------------
-     DOM references
-  ------------------------------------------------------------------ */
-  const sceneEl        = document.getElementById('scene');
-  const worldLayer     = document.getElementById('world-layer');
-  const playerEl       = document.getElementById('player');
-  const centerLineEl   = document.getElementById('center-line');
+/* ---- tuning constants ---- */
+const LANE_OFFSET_VW=11, DECOR_OFFSET_VW_L=-34, DECOR_OFFSET_VW_R=34, HORIZON_TOP_PCT=38, NEAR_TOP_PCT=90;
+const BASE_SPEED=0.55, MAX_SPEED=1.85, SPEED_GAIN_PER_PT=0.006;
+const BASE_SPAWN_INTERVAL=1.15, MIN_SPAWN_INTERVAL=0.62, SPAWN_GAIN_PER_PT=0.004;
+const COLLIDE_T_MIN=0.90, COLLIDE_T_MAX=1.02;
+const STORAGE_KEY='infiniteDodge_best';
 
-  const scoreValueEl   = document.getElementById('score-value');
-  const bestValueEl    = document.getElementById('best-value');
-  const finalScoreEl   = document.getElementById('final-score');
-  const bestMsgEl      = document.getElementById('best-msg');
+/* ---- mutable state ---- */
+let running=false, paused=false, gameOver=false;
+let score=0, best=parseFloat(localStorage.getItem(STORAGE_KEY))||0;
+let playerLane=0, speed=BASE_SPEED, spawnTimer=BASE_SPAWN_INTERVAL, decorTimer=0.5, lastTime=0;
+const pool=[]; // reusable world-object pool (obstacles + decorations)
+bestValueEl.textContent=Math.floor(best);
 
-  const startOverlay   = document.getElementById('start-overlay');
-  const pauseOverlay   = document.getElementById('pause-overlay');
-  const gameoverOverlay= document.getElementById('gameover-overlay');
+/* ---- pseudo-3D placement helpers: t=0 far/horizon -> t=1 at player row ---- */
+function scaleForT(t){ return 0.12 + t*t*0.9; }
+function topPctForT(t){ return HORIZON_TOP_PCT + t*t*(NEAR_TOP_PCT-HORIZON_TOP_PCT); }
+function applyTransform(el,t,nearOffsetVw){
+  const s=scaleForT(t), top=topPctForT(t), xVw=nearOffsetVw*t;
+  el.style.top=top+'%';
+  el.style.transform='translate(-50%,-50%) translateX('+xVw+'vw) scale('+s.toFixed(3)+')';
+  el.style.zIndex=String(Math.floor(t*100)+1);
+}
 
-  const startBtn       = document.getElementById('start-btn');
-  const resumeBtn      = document.getElementById('resume-btn');
-  const restartBtn     = document.getElementById('restart-btn');
-  const pauseBtn       = document.getElementById('pause-btn');
-  const btnLeft        = document.getElementById('btn-left');
-  const btnRight       = document.getElementById('btn-right');
+/* ---- build inner DOM for each object type (built once per spawn, reused) ---- */
+function buildObstacleDom(c){ c.innerHTML='<div class="soft-shadow"></div><div class="obstacle-shape"></div>'; }
+function buildTreeDom(c){ c.innerHTML='<div class="soft-shadow"></div><div class="tree-trunk"></div><div class="tree-top"></div><div class="tree-top-shade"></div>'; }
+function buildRockDom(c){ c.innerHTML='<div class="soft-shadow"></div><div class="rock-shape"></div><div class="rock-shade"></div>'; }
 
-  /* ------------------------------------------------------------------
-     Constants / tuning
-  ------------------------------------------------------------------ */
-  const LANE_OFFSET_VW      = 11;   // how far a lane sits from center at the player row (vw units)
-  const DECOR_OFFSET_VW_L   = -34;  // left decoration offset at near row
-  const DECOR_OFFSET_VW_R   = 34;   // right decoration offset at near row
-  const HORIZON_TOP_PCT     = 38;   // matches #road/#grass top:38%
-  const NEAR_TOP_PCT        = 90;   // row where objects reach the player
+/* ---- object pool management ---- */
+function getFreeObject(){
+  for(let i=0;i<pool.length;i++){ if(!pool[i].active) return pool[i]; }
+  const obj={active:false,type:null,lane:0,side:1,t:0,hit:false,el:document.createElement('div')};
+  obj.el.className='world-obj'; worldLayer.appendChild(obj.el); pool.push(obj);
+  return obj;
+}
 
-  const BASE_SPEED          = 0.55; // "t" progress per second at score 0
-  const MAX_SPEED           = 1.85;
-  const SPEED_GAIN_PER_PT   = 0.006;
+function spawnObstacle(){
+  // avoid stacking two obstacles too close together
+  for(let i=0;i<pool.length;i++){ const o=pool[i]; if(o.active && o.type==='obstacle' && o.t<0.28) return; }
+  const lane=Math.random()<0.5?0:1;
+  const obj=getFreeObject();
+  obj.active=true; obj.type='obstacle'; obj.lane=lane; obj.t=0; obj.hit=false;
+  buildObstacleDom(obj.el);
+  applyTransform(obj.el,0,LANE_OFFSET_VW*(lane===0?-1:1));
+}
 
-  const BASE_SPAWN_INTERVAL = 1.15; // seconds between obstacle spawns at start
-  const MIN_SPAWN_INTERVAL  = 0.62; // never spawn faster than this (keeps it dodgeable)
-  const SPAWN_GAIN_PER_PT   = 0.004;
+function spawnDecoration(){
+  const side=Math.random()<0.5?-1:1, isTree=Math.random()<0.6;
+  const obj=getFreeObject();
+  obj.active=true; obj.type=isTree?'tree':'rock'; obj.side=side; obj.t=0;
+  if(isTree) buildTreeDom(obj.el); else buildRockDom(obj.el);
+  applyTransform(obj.el,0,side<0?DECOR_OFFSET_VW_L:DECOR_OFFSET_VW_R);
+}
 
-  const COLLIDE_T_MIN       = 0.90;
-  const COLLIDE_T_MAX       = 1.02;
+/* ---- player lane switching ---- */
+function setPlayerLane(lane){
+  if(gameOver||!running||lane===playerLane) return;
+  playerLane=lane;
+  const xVw=LANE_OFFSET_VW*(lane===0?-1:1);
+  playerEl.style.transform='translate(-50%,0) translateX('+xVw+'vw)';
+}
 
-  const STORAGE_KEY = 'infiniteDodge_best';
+/* ---- difficulty scaling ---- */
+function currentSpeed(){ return Math.min(MAX_SPEED, BASE_SPEED+score*SPEED_GAIN_PER_PT); }
+function currentSpawnInterval(){ return Math.max(MIN_SPAWN_INTERVAL, BASE_SPAWN_INTERVAL-score*SPAWN_GAIN_PER_PT); }
 
-  /* ------------------------------------------------------------------
-     Mutable game state
-  ------------------------------------------------------------------ */
-  let running     = false;
-  let paused      = false;
-  let gameOver    = false;
+/* ---- collision / game over ---- */
+function triggerGameOver(){
+  if(gameOver) return;
+  gameOver=true; running=false;
+  playerEl.classList.remove('running');
+  sceneEl.classList.add('shake');
+  setTimeout(()=>sceneEl.classList.remove('shake'),400);
+  if(score>best){ best=score; localStorage.setItem(STORAGE_KEY,String(best)); }
+  bestValueEl.textContent=Math.floor(best);
+  finalScoreEl.textContent=Math.floor(score);
+  bestMsgEl.textContent='Best: '+Math.floor(best);
+  setTimeout(()=>gameoverOverlay.classList.remove('hidden'),380);
+}
 
-  let score       = 0;
-  let best        = parseFloat(localStorage.getItem(STORAGE_KEY)) || 0;
+/* ---- main update loop ---- */
+function update(dt){
+  speed=currentSpeed();
+  score += dt*speed*12;
+  scoreValueEl.textContent=Math.floor(score);
 
-  let playerLane  = 0;              // 0 = left, 1 = right
-  let speed       = BASE_SPEED;
-  let spawnTimer  = BASE_SPAWN_INTERVAL;
-  let decorTimer  = 0.5;
+  const currentPx=parseFloat(centerLineEl.style.backgroundPositionY)||0;
+  centerLineEl.style.backgroundPositionY=(currentPx+dt*speed*260)+'px';
 
-  let lastTime    = 0;
+  spawnTimer -= dt;
+  if(spawnTimer<=0){ spawnObstacle(); spawnTimer=currentSpawnInterval()*(0.85+Math.random()*0.3); }
 
-  // pool of active world objects (obstacles + decorations), reused via 'active' flag
-  const pool = [];
+  decorTimer -= dt;
+  if(decorTimer<=0){ spawnDecoration(); decorTimer=0.55+Math.random()*0.35; }
 
-  bestValueEl.textContent = Math.floor(best);
-
-  /* ------------------------------------------------------------------
-     Pseudo-3D helpers
-     t goes from 0 (spawn, at horizon) to 1 (arrived at player row).
-  ------------------------------------------------------------------ */
-  function scaleForT(t){
-    return 0.12 + t * t * 0.9;
-  }
-  function topPctForT(t){
-    return HORIZON_TOP_PCT + t * t * (NEAR_TOP_PCT - HORIZON_TOP_PCT);
-  }
-  function xOffsetVwForT(t, nearOffsetVw){
-    return nearOffsetVw * t;
-  }
-
-  function applyTransform(el, t, nearOffsetVw){
-    const s = scaleForT(t);
-    const top = topPctForT(t);
-    const xVw = xOffsetVwForT(t, nearOffsetVw);
-    el.style.top = top + '%';
-    el.style.transform = 'translate(-50%,-50%) translateX(' + xVw + 'vw) scale(' + s.toFixed(3) + ')';
-    // objects further away render behind nearer ones
-    el.style.zIndex = String(Math.floor(t * 100) + 1);
-  }
-
-  /* ------------------------------------------------------------------
-     Building DOM content for each object type (built once, reused)
-  ------------------------------------------------------------------ */
-  function buildObstacleDom(container){
-    container.innerHTML =
-      '<div class="soft-shadow"></div>' +
-      '<div class="obstacle-shape"></div>';
-  }
-  function buildTreeDom(container){
-    container.innerHTML =
-      '<div class="soft-shadow"></div>' +
-      '<div class="tree-trunk"></div>' +
-      '<div class="tree-top"></div>' +
-      '<div class="tree-top-shade"></div>';
-  }
-  function buildRockDom(container){
-    container.innerHTML =
-      '<div class="soft-shadow"></div>' +
-      '<div class="rock-shape"></div>' +
-      '<div class="rock-shade"></div>';
-  }
-
-  /* ------------------------------------------------------------------
-     Object pool management
-     type: 'obstacle' | 'tree' | 'rock'
-     lane: 0 or 1 (only meaningful for obstacles)
-     side: -1 or 1 (only meaningful for decorations)
-  ------------------------------------------------------------------ */
-  function getFreeObject(){
-    for (let i = 0; i < pool.length; i++){
-      if (!pool[i].active) return pool[i];
+  for(let i=0;i<pool.length;i++){
+    const obj=pool[i];
+    if(!obj.active) continue;
+    obj.t += dt*speed;
+    if(obj.type==='obstacle'){
+      applyTransform(obj.el,obj.t,LANE_OFFSET_VW*(obj.lane===0?-1:1));
+      if(!obj.hit && obj.t>=COLLIDE_T_MIN && obj.t<=COLLIDE_T_MAX && obj.lane===playerLane){
+        obj.hit=true; triggerGameOver();
+      }
+    } else {
+      applyTransform(obj.el,obj.t, obj.side<0?DECOR_OFFSET_VW_L:DECOR_OFFSET_VW_R);
     }
-    const obj = {
-      active:false,
-      type:null,
-      lane:0,
-      side:1,
-      t:0,
-      hit:false,
-      el:document.createElement('div')
-    };
-    obj.el.className = 'world-obj';
-    worldLayer.appendChild(obj.el);
-    pool.push(obj);
-    return obj;
+    if(obj.t>1.1){ obj.active=false; obj.el.style.transform='translate(-50%,-50%) scale(0)'; }
   }
+}
 
-  function spawnObstacle(){
-    // avoid stacking two obstacles too close together in world-progress
-    for (let i = 0; i < pool.length; i++){
-      const o = pool[i];
-      if (o.active && o.type === 'obstacle' && o.t < 0.28) return;
-    }
-    const lane = Math.random() < 0.5 ? 0 : 1;
-    const obj = getFreeObject();
-    obj.active = true;
-    obj.type = 'obstacle';
-    obj.lane = lane;
-    obj.t = 0;
-    obj.hit = false;
-    buildObstacleDom(obj.el);
-    applyTransform(obj.el, 0, LANE_OFFSET_VW * (lane === 0 ? -1 : 1));
+/* ---- rAF driver ---- */
+function frame(now){
+  if(!lastTime) lastTime=now;
+  let dt=(now-lastTime)/1000; lastTime=now;
+  if(dt>0.05) dt=0.05; // clamp huge jumps (e.g. tab switch)
+  if(running && !paused && !gameOver) update(dt);
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+
+/* ---- reset / start ---- */
+function resetGame(){
+  score=0; playerLane=0; speed=BASE_SPEED; spawnTimer=BASE_SPAWN_INTERVAL; decorTimer=0.5;
+  gameOver=false; paused=false;
+  playerEl.style.transform='translate(-50%,0) translateX(0vw)';
+  playerEl.classList.add('running');
+  for(let i=0;i<pool.length;i++){ pool[i].active=false; pool[i].el.style.transform='translate(-50%,-50%) scale(0)'; }
+  scoreValueEl.textContent='0';
+  gameoverOverlay.classList.add('hidden'); pauseOverlay.classList.add('hidden');
+  lastTime=0; running=true;
+}
+
+/* ---- input handling ---- */
+startBtn.addEventListener('click',()=>{ startOverlay.classList.add('hidden'); resetGame(); });
+restartBtn.addEventListener('click',resetGame);
+pauseBtn.addEventListener('click',()=>{
+  if(!running||gameOver) return;
+  paused=!paused;
+  pauseOverlay.classList.toggle('hidden',!paused);
+  if(!paused) lastTime=0;
+});
+resumeBtn.addEventListener('click',()=>{ paused=false; pauseOverlay.classList.add('hidden'); lastTime=0; });
+
+btnLeft.addEventListener('click',()=>setPlayerLane(0));
+btnRight.addEventListener('click',()=>setPlayerLane(1));
+btnLeft.addEventListener('touchstart',e=>{e.preventDefault();setPlayerLane(0);},{passive:false});
+btnRight.addEventListener('touchstart',e=>{e.preventDefault();setPlayerLane(1);},{passive:false});
+
+window.addEventListener('keydown',e=>{
+  const k=e.key.toLowerCase();
+  if(k==='arrowleft'||k==='a') setPlayerLane(0);
+  else if(k==='arrowright'||k==='d') setPlayerLane(1);
+  else if(k==='p' && running && !gameOver){
+    paused=!paused;
+    pauseOverlay.classList.toggle('hidden',!paused);
+    if(!paused) lastTime=0;
   }
-
-  function spawnDecoration(){
-    const side = Math.random() < 0.5 ? -1 : 1;
-    const isTree = Math.random() < 0.6;
-    const obj = getFreeObject();
-    obj.active = true;
-    obj.type = isTree ? 'tree' : 'rock';
-    obj.side = side;
-    obj.t = 0;
-    if (isTree) buildTreeDom(obj.el); else buildRockDom(obj.el);
-    applyTransform(obj.el, 0, (side < 0 ? DECOR_OFFSET_VW_L : DECOR_OFFSET_VW_R));
-  }
-
-  /* ------------------------------------------------------------------
-     Player lane switching
-  ------------------------------------------------------------------ */
-  function setPlayerLane(lane){
-    if (gameOver || !running) return;
-    if (lane === playerLane) return;
-    playerLane = lane;
-    const xVw = LANE_OFFSET_VW * (lane === 0 ? -1 : 1);
-    playerEl.style.transform = 'translate(-50%,0) translateX(' + xVw + 'vw)';
-  }
-
-  /* ------------------------------------------------------------------
-     Collision / difficulty helpers
-  ------------------------------------------------------------------ */
-  function currentSpeed
+});
+})();
+</script>
+</body>
+     </html>
